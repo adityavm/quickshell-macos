@@ -4,6 +4,7 @@ qt_add_library(quickshell-cocoa STATIC
 	nswindow.mm
 	appicon.mm
 	focusgrab.mm
+	cursor.mm
 	filewatch.cpp
 	panel_window.cpp
 	sysstats.mm # round2/native-stats-power
