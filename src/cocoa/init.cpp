@@ -1,3 +1,6 @@
+#include <csignal>
+
+#include <dispatch/dispatch.h>
 #include <qcoreapplication.h>
 #include <qcursor.h>
 #include <qevent.h>
@@ -140,6 +143,41 @@ public:
 	}
 };
 
+// Quit through the event loop on SIGTERM, SIGINT and SIGHUP.
+//
+// Their default action ends the process on the spot, so nothing is torn down:
+// every Process child -- a `subscribe` stream, a `tail -f` -- outlived the
+// shell, reparented to launchd, and a restarted shell started a second copy.
+// launchd stops agents with SIGTERM, so this was every logout and every
+// `launchctl bootout`. Leaving through QCoreApplication::quit() destroys the
+// engine as a normal exit does, and Process's destructor ends its child.
+//
+// A dispatch source rather than a handler: the signal is delivered as an
+// event on the main queue, which the cocoa event loop drains, so quit() runs
+// in ordinary main-thread context instead of inside a signal handler.
+void quitOnTerminationSignals() {
+	for (auto sig: {SIGTERM, SIGINT, SIGHUP}) {
+		// The source only observes; the default action has to be off for the
+		// process to survive long enough to see it.
+		std::signal(sig, SIG_IGN);
+
+		auto* source = dispatch_source_create(
+		    DISPATCH_SOURCE_TYPE_SIGNAL,
+		    static_cast<uintptr_t>(sig),
+		    0,
+		    dispatch_get_main_queue()
+		);
+
+		dispatch_source_set_event_handler_f(source, [](void* /*context*/) {
+			qInfo("cocoa: termination signal, quitting");
+			QCoreApplication::quit();
+		});
+
+		// Lives as long as the process; never released.
+		dispatch_resume(source);
+	}
+}
+
 class CocoaPlugin: public QsEnginePlugin {
 	QString name() override { return "cocoa"; }
 
@@ -191,6 +229,8 @@ class CocoaPlugin: public QsEnginePlugin {
 		);
 
 		qs::cocoa::startClipboardWatch(); // round2/native-input
+
+		quitOnTerminationSignals();
 
 		// src/launch/tools.cpp execs every qs-* tool before Qt exists, so this
 		// only ever runs for the real interactive shell -- once, harmlessly, no
