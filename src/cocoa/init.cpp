@@ -228,7 +228,13 @@ class CocoaPlugin: public QsEnginePlugin {
 		    }
 		);
 
-		qs::cocoa::startClipboardWatch(); // round2/native-input
+		// Opt in: the watch polls the pasteboard four times a second for the life
+		// of the shell and writes every copy to the cliphist store on disk. A
+		// config without a clipboard history pays for neither. Without it,
+		// Quickshell.clipboardText still works; Qt refreshes it on activation.
+		if (qEnvironmentVariableIsSet("QS_CLIPBOARD_WATCH")) {
+			qs::cocoa::startClipboardWatch(); // round2/native-input
+		}
 
 		quitOnTerminationSignals();
 
