@@ -681,6 +681,25 @@ bool anyMouseButtonHeld() {
 	return NSEvent.pressedMouseButtons != 0;
 }
 
+void watchPointerMoves(void (*onMove)()) {
+	static auto installed = false;
+	if (installed || onMove == nullptr) return;
+	installed = true;
+
+	auto mask = NSEventMaskMouseMoved | NSEventMaskLeftMouseDragged | NSEventMaskRightMouseDragged
+	          | NSEventMaskOtherMouseDragged;
+
+	// Never removed: they live as long as the shell does. Not retained, as in
+	// FocusGrab -- AppKit holds a monitor until removeMonitor:, and this file
+	// is not built with ARC.
+	[NSEvent addGlobalMonitorForEventsMatchingMask:mask handler:^(NSEvent*) { onMove(); }];
+	[NSEvent addLocalMonitorForEventsMatchingMask:mask
+	                                      handler:^NSEvent*(NSEvent* event) {
+		                                      onMove();
+		                                      return event;
+	                                      }];
+}
+
 void setRegularActivationPolicy() {
 	[NSApplication.sharedApplication setActivationPolicy:NSApplicationActivationPolicyRegular];
 }

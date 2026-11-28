@@ -175,6 +175,12 @@ bool feedPointer(QWindow* window, QPoint raw, bool& inside, QPoint& last, const 
 /// other applications' windows, so a press Qt never saw still holds the button.
 bool anyMouseButtonHeld();
 
+/// Call @p onMove whenever the pointer moves or drags, anywhere: over another
+/// application (a global NSEvent monitor) or over one of the shell's own
+/// windows (a local one). Watching other applications' pointer movement needs
+/// no TCC grant. Installed once; later calls do nothing.
+void watchPointerMoves(void (*onMove)());
+
 /// Run as an ordinary application: dock icon, app switcher, menu bar.
 ///
 /// The shared bundle's Info.plist sets LSUIElement so the shell (the common
