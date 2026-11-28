@@ -11,28 +11,49 @@ constexpr auto POINTER_EVENTS = NSEventMaskMouseMoved | NSEventMaskLeftMouseDrag
 
 } // namespace
 
-Cursor::Cursor(QObject* parent): QObject(parent) {
+Cursor::Cursor(QObject* parent): QObject(parent) { this->install(); }
+
+Cursor::~Cursor() { this->remove(); }
+
+void Cursor::setActive(bool active) {
+	if (active == this->active()) return;
+
+	if (active) {
+		this->install();
+	} else {
+		this->remove();
+	}
+
+	emit this->activeChanged();
+}
+
+void Cursor::install() {
+	if (this->mGlobalMonitor != nullptr) return;
+
 	// As in FocusGrab, the monitors are not retained: AppKit holds them until
 	// removeMonitor:, and this file is not built with ARC.
 	id global = [NSEvent addGlobalMonitorForEventsMatchingMask:POINTER_EVENTS
-	                                                      handler:^(NSEvent*) { this->update(); }];
+	                                                   handler:^(NSEvent*) { this->update(); }];
 
 	id local = [NSEvent addLocalMonitorForEventsMatchingMask:POINTER_EVENTS
-	                                                    handler:^NSEvent*(NSEvent* event) {
-		                                                    this->update();
-		                                                    return event;
-	                                                    }];
+	                                                 handler:^NSEvent*(NSEvent* event) {
+		                                                 this->update();
+		                                                 return event;
+	                                                 }];
 
 	this->mGlobalMonitor = static_cast<void*>(global);
 	this->mLocalMonitor = static_cast<void*>(local);
 
-	// Known before the first move, so a follower starts where the pointer is.
+	// Known before the first move, so a follower starts where the pointer is --
+	// and, after a spell inactive, not where it was when it stopped.
 	this->update();
 }
 
-Cursor::~Cursor() {
+void Cursor::remove() {
 	if (this->mGlobalMonitor != nullptr) [NSEvent removeMonitor:static_cast<id>(this->mGlobalMonitor)];
 	if (this->mLocalMonitor != nullptr) [NSEvent removeMonitor:static_cast<id>(this->mLocalMonitor)];
+	this->mGlobalMonitor = nullptr;
+	this->mLocalMonitor = nullptr;
 }
 
 void Cursor::update() {
