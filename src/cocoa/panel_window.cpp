@@ -286,11 +286,24 @@ QList<CocoaPanelWindow*>& pointerTrackedPanels() {
 // this interval it is far below the cost of the animations it is guarding.
 constexpr auto POINTER_POLL_MS = 50;
 
-void ensurePointerPoller() {
-	static QTimer* timer = nullptr;
-	if (timer != nullptr) return;
+// Runs only while some panel can take pointer input. A shell of click-through
+// panels (desktop widgets, an overlay that follows the cursor) has nothing for
+// it to decide, and left running it woke the process 20 times a second for
+// good -- each wake asking the window server for the mouse buttons and, every
+// 250 ms, copying the whole process table to look for screencapture.
+QTimer* pointerPoller = nullptr;
 
-	timer = new QTimer(QCoreApplication::instance());
+void stopPointerPollerIfIdle() {
+	if (pointerPoller != nullptr && pointerTrackedPanels().isEmpty()) pointerPoller->stop();
+}
+
+void ensurePointerPoller() {
+	if (pointerPoller != nullptr) {
+		if (!pointerPoller->isActive()) pointerPoller->start();
+		return;
+	}
+
+	auto* timer = pointerPoller = new QTimer(QCoreApplication::instance());
 	timer->setInterval(POINTER_POLL_MS);
 
 	QObject::connect(timer, &QTimer::timeout, [] {
@@ -325,6 +338,29 @@ void ensurePointerPoller() {
 
 	timer->start();
 }
+
+} // namespace
+
+bool CocoaPanelWindow::takesPointer() const {
+	// A mask that is set but empty is nowhere on the window: no hover, no click,
+	// whatever the pointer does. A null mask is the whole window.
+	return !(this->mHasMask && this->mMaskRegion.isEmpty());
+}
+
+void CocoaPanelWindow::updatePointerTracking() {
+	if (this->takesPointer()) {
+		if (!pointerTrackedPanels().contains(this)) pointerTrackedPanels().append(this);
+		ensurePointerPoller();
+		return;
+	}
+
+	pointerTrackedPanels().removeAll(this);
+	this->mPointerInside = false;
+	if (this->mRegisteredView != 0) setPanelInputEnabled(this->mRegisteredView, false);
+	stopPointerPollerIfIdle();
+}
+
+namespace {
 
 } // namespace
 
@@ -500,6 +536,7 @@ void CocoaPanelWindow::finishOpenCloseAnimation() {
 
 CocoaPanelWindow::~CocoaPanelWindow() {
 	pointerTrackedPanels().removeAll(this);
+	stopPointerPollerIfIdle();
 	CocoaPanelStack::instance()->removePanel(this);
 	if (this->mRegisteredView != 0) unregisterPanel(this->mRegisteredView);
 }
@@ -542,8 +579,7 @@ void CocoaPanelWindow::connectWindow() {
 }
 
 void CocoaPanelWindow::cocoaInit() {
-	if (!pointerTrackedPanels().contains(this)) pointerTrackedPanels().append(this);
-	ensurePointerPoller();
+	this->updatePointerTracking();
 
 	if (this->window == nullptr || this->window->handle() == nullptr) return;
 
@@ -564,6 +600,11 @@ void CocoaPanelWindow::updateNativeState() {
 	auto layer = this->currentLayer();
 
 	registerPanel(view, layer, this->bFocusable.value());
+
+	// A fresh view (shown again after releaseHiddenGraphics) registers taking
+	// input. The poller would correct that for a tracked panel; an untracked
+	// one has to be told here.
+	if (!this->takesPointer()) setPanelInputEnabled(view, false);
 }
 
 PanelLayer CocoaPanelWindow::currentLayer() const {
@@ -758,9 +799,12 @@ void CocoaPanelWindow::onPolished() {
 		    static_cast<long long>(this->mHasMask ? this->mMaskRegion.rectCount() : -1)
 		);
 
+		// Whether the poller has anything to do for this panel follows the mask.
+		this->updatePointerTracking();
+
 		// A pointer resting on the panel is inside or outside the new region
 		// right now, not at its next move.
-		this->updatePointerInside(QCursor::pos());
+		if (this->takesPointer()) this->updatePointerInside(QCursor::pos());
 	}
 
 	emit this->polished();

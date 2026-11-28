@@ -210,6 +210,12 @@ public:
 	void updatePointerInside(const QPoint& pointer);
 
 private:
+	/// False when the mask is set and empty: the panel takes no pointer input,
+	/// so it is left out of the pointer poller and kept ignoring the mouse.
+	[[nodiscard]] bool takesPointer() const;
+	/// Enrol in, or leave, the pointer poller according to takesPointer().
+	void updatePointerTracking();
+
 
 	QPointer<QScreen> mTrackedScreen = nullptr;
 	WId mRegisteredView = 0;
