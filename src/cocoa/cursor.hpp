@@ -17,6 +17,10 @@ namespace qs::cocoa {
 /// whether it lands on another application (global monitor) or on one of the
 /// shell's own windows (local monitor). Watching other applications' pointer
 /// movement needs no TCC grant -- only their key events would.
+///
+/// Set @@active false while nothing needs the position: the monitors are
+/// removed, so pointer movement stops reaching the process at all. The
+/// position is re-read the moment it is set true again.
 class Cursor: public QObject {
 	Q_OBJECT;
 	QML_NAMED_ELEMENT(Cursor);
@@ -25,6 +29,8 @@ class Cursor: public QObject {
 	Q_PROPERTY(qreal x READ x NOTIFY positionChanged);
 	Q_PROPERTY(qreal y READ y NOTIFY positionChanged);
 	Q_PROPERTY(QPointF position READ position NOTIFY positionChanged);
+	/// Whether the pointer is being followed. Defaults to true.
+	Q_PROPERTY(bool active READ active WRITE setActive NOTIFY activeChanged);
 	// clang-format on
 
 public:
@@ -36,10 +42,16 @@ public:
 	[[nodiscard]] qreal y() const { return this->mPosition.y(); }
 	[[nodiscard]] QPointF position() const { return this->mPosition; }
 
+	[[nodiscard]] bool active() const { return this->mGlobalMonitor != nullptr; }
+	void setActive(bool active);
+
 signals:
 	void positionChanged();
+	void activeChanged();
 
 private:
+	void install();
+	void remove();
 	void update();
 
 	QPointF mPosition;
