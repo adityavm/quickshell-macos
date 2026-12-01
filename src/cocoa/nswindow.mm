@@ -125,11 +125,15 @@ CGWindowLevel levelFor(PanelLayer layer) {
 	switch (layer) {
 	case PanelLayer::Desktop: return CGWindowLevelForKey(kCGDesktopWindowLevelKey);
 	case PanelLayer::Bottom: return CGWindowLevelForKey(kCGBackstopMenuLevelKey);
-	case PanelLayer::Top: return CGWindowLevelForKey(kCGStatusWindowLevelKey);
+	// Floating sits above normal windows but below the Dock and menu bar, so
+	// Top-layer panels (focus rings, workspace overlays) don't eclipse the
+	// Dock. Shells that need to live above the Dock (notifications, lock
+	// surfaces) should use Overlay instead.
+	case PanelLayer::Top: return CGWindowLevelForKey(kCGFloatingWindowLevelKey);
 	case PanelLayer::Overlay: return CGWindowLevelForKey(kCGScreenSaverWindowLevelKey);
 	}
 
-	return CGWindowLevelForKey(kCGStatusWindowLevelKey);
+	return CGWindowLevelForKey(kCGFloatingWindowLevelKey);
 }
 
 void applyConfig(WId view, const PanelConfig& config) {
