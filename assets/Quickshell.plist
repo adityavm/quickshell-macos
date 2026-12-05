@@ -34,6 +34,14 @@
 	<true/>
 	<key>NSSupportsAutomaticGraphicsSwitching</key>
 	<true/>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Quickshell reads today's calendar events for the desktop meetings widget.</string>
+	<key>NSCalendarsUsageDescription</key>
+	<string>Quickshell reads today's calendar events for the desktop meetings widget.</string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>Quickshell's calendar helper (icalBuddy) opens the reminders store alongside your calendars for the desktop meetings widget.</string>
+	<key>NSRemindersUsageDescription</key>
+	<string>Quickshell's calendar helper (icalBuddy) opens the reminders store alongside your calendars for the desktop meetings widget.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Quickshell uses your location for the weather widget.</string>
 	<key>NSLocationUsageDescription</key>
