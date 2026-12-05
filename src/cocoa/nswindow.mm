@@ -2,6 +2,7 @@
 
 #import <AppKit/AppKit.h>
 #import <QuartzCore/QuartzCore.h>
+#import <objc/runtime.h>
 
 #include <sys/sysctl.h>
 
@@ -136,9 +137,59 @@ CGWindowLevel levelFor(PanelLayer layer) {
 	return CGWindowLevelForKey(kCGFloatingWindowLevelKey);
 }
 
+// AppKit's constrainFrameRect:toScreen: pushes any window that fits below the
+// menu bar down out of it -- and on a notched display that strip is reserved
+// even when the menu bar auto-hides -- so a panel anchored to the screen's top
+// edge landed under the notch. A panel's frame is the shell's to choose, so
+// marked windows keep it. Qt's window classes don't override the method, so it
+// is added to each class once, deferring to AppKit for unmarked windows.
+char kUnconstrainedKey = 0;
+QHash<Class, IMP> originalConstrain; // NOLINT
+
+NSRect constrainFrameRect(id self, SEL cmd, NSRect rect, NSScreen* screen) {
+	if (objc_getAssociatedObject(self, &kUnconstrainedKey) != nil) return rect;
+
+	for (Class cls = object_getClass(self); cls != nil; cls = class_getSuperclass(cls)) {
+		if (auto original = originalConstrain.value(cls); original != nullptr) {
+			using Constrain = NSRect (*)(id, SEL, NSRect, NSScreen*);
+			return reinterpret_cast<Constrain>(original)(self, cmd, rect, screen);
+		}
+	}
+
+	return rect;
+}
+
+void patchConstrain(Class cls) {
+	if (originalConstrain.contains(cls)) return;
+
+	auto sel = @selector(constrainFrameRect:toScreen:);
+	auto* method = class_getInstanceMethod(cls, sel);
+	auto inherited = method_getImplementation(method);
+	auto replacement = reinterpret_cast<IMP>(constrainFrameRect);
+	// Already patched further up the hierarchy; that entry's fallback serves.
+	if (inherited == replacement) return;
+
+	// class_addMethod fails if the class defines the method itself; then replace
+	// it, keeping its own implementation as the fallback.
+	if (class_addMethod(cls, sel, replacement, method_getTypeEncoding(method))) {
+		originalConstrain.insert(cls, inherited);
+	} else {
+		auto* types = method_getTypeEncoding(method);
+		originalConstrain.insert(cls, class_replaceMethod(cls, sel, replacement, types));
+	}
+}
+
+void exemptFromFrameConstraint(NSWindow* window) {
+	if (objc_getAssociatedObject(window, &kUnconstrainedKey) != nil) return;
+	patchConstrain(object_getClass(window));
+	objc_setAssociatedObject(window, &kUnconstrainedKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
 void applyConfig(WId view, const PanelConfig& config) {
 	auto* window = windowFor(view);
 	if (window == nil) return;
+
+	exemptFromFrameConstraint(window);
 
 	// The costly writes below are skipped when they would change nothing. This
 	// runs for every panel on every application activation change, and opening
