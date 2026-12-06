@@ -701,9 +701,18 @@ void CocoaPanelWindow::setScreen(QuickshellScreenInfo* screen) {
 }
 
 void CocoaPanelWindow::updateScreen() {
-	auto* newScreen = this->qscreen();
+	// The screen asked for wins over the one the window is on. A native window
+	// released while hidden is recreated on show, and AppKit can put the new one
+	// on another display (the one with the pointer); measuring that display would
+	// lay the panel out there. Placing it against the asked-for screen moves it
+	// back, and Qt follows with a screenChanged.
+	auto* newScreen = this->mScreen != nullptr ? this->mScreen : this->qscreen();
 
-	if (newScreen == this->mTrackedScreen) return;
+	if (newScreen == this->mTrackedScreen) {
+		// Moved off the tracked screen from outside (see above): put it back.
+		if (this->window != nullptr && this->window->screen() != newScreen) this->updateDimensions();
+		return;
+	}
 
 	if (this->mTrackedScreen != nullptr) {
 		QObject::disconnect(this->mTrackedScreen, nullptr, this, nullptr);
