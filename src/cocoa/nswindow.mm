@@ -32,6 +32,8 @@ struct PanelConfig {
 	bool focusable = false;
 	/// See setPanelInputEnabled.
 	bool acceptsInput = true;
+	/// See setPanelBelowWindow.
+	uint32_t belowWindow = 0;
 };
 
 QHash<WId, PanelConfig>& panelConfigs() {
@@ -241,6 +243,29 @@ void removeWindowFromOverlaySpace(uint32_t wid) {
 	p_CGSRemoveWindowsFromSpaces(cid, (__bridge CFArrayRef)windows, (__bridge CFArrayRef)spaces);
 }
 
+/// The level of another process's window, or false if it is not on screen.
+bool levelOfWindow(uint32_t wid, CGWindowLevel& level) {
+	auto* list = CFBridgingRelease(CGWindowListCopyWindowInfo(kCGWindowListOptionIncludingWindow, wid));
+	for (NSDictionary* info in (NSArray*) list) {
+		if ([info[(id) kCGWindowNumber] unsignedIntValue] != wid) continue;
+		level = [info[(id) kCGWindowLayer] intValue];
+		return true;
+	}
+	return false;
+}
+
+/// Order @p window directly below its config's target, at the target's level.
+/// False (and nothing changed) without a target or when the target is gone.
+bool orderBelowTarget(NSWindow* window, const PanelConfig& config) {
+	if (config.belowWindow == 0) return false;
+	CGWindowLevel level = 0;
+	if (!levelOfWindow(config.belowWindow, level)) return false;
+	if (window.level != level) window.level = level;
+	// Ordering a hidden window would show it; showing it restacks it instead.
+	if (window.isVisible) [window orderWindow:NSWindowBelow relativeTo:(NSInteger) config.belowWindow];
+	return true;
+}
+
 void applyConfig(WId view, const PanelConfig& config) {
 	auto* window = windowFor(view);
 	if (window == nil) return;
@@ -251,8 +276,10 @@ void applyConfig(WId view, const PanelConfig& config) {
 	// common case is a dozen panels reconfigured to exactly what they already
 	// were. Reading a property is free; assigning level reorders the window
 	// server's list and assigning styleMask rebuilds the window's frame view.
-	auto level = levelFor(config.layer);
-	if (window.level != level) window.level = level;
+	if (!orderBelowTarget(window, config)) {
+		auto level = levelFor(config.layer);
+		if (window.level != level) window.level = level;
+	}
 
 	// Sticky across spaces, unmoved by Mission Control, skipped by cmd-tab, and
 	// allowed over other applications' full screen spaces.
@@ -542,6 +569,19 @@ void ensureObserver() {
 	                    object:nil
 	                     queue:nil
 	                usingBlock:reapply];
+
+	// Another application activating raises its windows, which can land them
+	// between a panel and the window it sits under. Only those panels move.
+	[NSWorkspace.sharedWorkspace.notificationCenter
+	    addObserverForName:NSWorkspaceDidActivateApplicationNotification
+	                object:nil
+	                 queue:nil
+	            usingBlock:^(NSNotification*) {
+	              for (auto it = panelConfigs().cbegin(); it != panelConfigs().cend(); ++it) {
+		              if (it->belowWindow == 0) continue;
+		              if (auto* window = windowFor(it.key()); window != nil) orderBelowTarget(window, it.value());
+	              }
+	            }];
 }
 
 } // namespace
@@ -557,10 +597,27 @@ void registerPanel(WId view, PanelLayer layer, bool focusable) {
 	// switch back on under a pointer that is outside the mask.
 	if (auto existing = panelConfigs().find(view); existing != panelConfigs().end()) {
 		config.acceptsInput = existing->acceptsInput;
+		config.belowWindow = existing->belowWindow;
 	}
 
 	panelConfigs().insert(view, config);
 	applyConfig(view, config);
+}
+
+void setPanelBelowWindow(WId view, quint32 target) {
+	auto config = panelConfigs().find(view);
+	if (config == panelConfigs().end()) return;
+
+	auto cleared = config->belowWindow != 0 && target == 0;
+	config->belowWindow = target;
+	if (target != 0) restackPanel(view);
+	else if (cleared) applyConfig(view, *config);
+}
+
+void restackPanel(WId view) {
+	auto config = panelConfigs().find(view);
+	if (config == panelConfigs().end()) return;
+	if (auto* window = windowFor(view); window != nil) orderBelowTarget(window, *config);
 }
 
 void orderOverlayPanelsFront() {

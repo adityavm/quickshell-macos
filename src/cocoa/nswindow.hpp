@@ -59,6 +59,19 @@ void settlePanel(WId view);
 /// whenever the application's active state changes.
 void registerPanel(WId view, PanelLayer layer, bool focusable);
 
+/// Keep the panel backing @p view directly below another window, @p target, a
+/// CGWindowID that may belong to any application; 0 lets it go back to its
+/// layer's level. The panel takes the target's level, so a window above the
+/// target (a launcher, a floating panel) stays above the panel too -- unlike
+/// the Top layer, which is above every normal window. Re-applied whenever an
+/// application activates, since activating one raises its windows over the
+/// panel's place.
+void setPanelBelowWindow(WId view, quint32 target);
+
+/// Put the panel backing @p view back in its place below its target window, if
+/// it has one. Showing a window orders it front; call this after.
+void restackPanel(WId view);
+
 /// Force all overlay layer panels to the front above the loginwindow shield.
 void orderOverlayPanelsFront();
 

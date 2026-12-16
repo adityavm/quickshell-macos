@@ -431,6 +431,14 @@ void CocoaPanelWindow::setAnimate(bool animate) {
 	emit this->animateChanged();
 }
 
+void CocoaPanelWindow::setBelowWindow(qint64 window) {
+	if (window < 0 || window > UINT32_MAX) window = 0;
+	if (window == this->mBelowWindow) return;
+	this->mBelowWindow = window;
+	if (this->mRegisteredView != 0) setPanelBelowWindow(this->mRegisteredView, static_cast<quint32>(window));
+	emit this->belowWindowChanged();
+}
+
 void CocoaPanelWindow::releaseHiddenGraphics() {
 	if (this->window == nullptr || this->window->handle() == nullptr) return;
 	if (this->window->isVisible()) return;
@@ -477,6 +485,7 @@ void CocoaPanelWindow::setVisibleDirect(bool visible) {
 		this->ProxyWindowBase::setVisibleDirect(visible);
 
 		if (visible && this->window != nullptr && this->window->handle() != nullptr) {
+			restackPanel(this->window->winId());
 			// A previous close left the window transparent; nothing else will put
 			// the opacity back when no open animation runs.
 			settlePanel(this->window->winId());
@@ -509,6 +518,7 @@ void CocoaPanelWindow::setVisibleDirect(bool visible) {
 
 		this->ProxyWindowBase::setVisibleDirect(true);
 		if (this->window == nullptr || this->window->handle() == nullptr) return;
+		restackPanel(this->window->winId());
 
 		// popin scales about the panel's centre, so the resting frame is also the
 		// frame the animation plays on. Place it before scaling it.
@@ -627,6 +637,7 @@ void CocoaPanelWindow::updateNativeState() {
 	auto layer = this->currentLayer();
 
 	registerPanel(view, layer, this->bFocusable.value());
+	setPanelBelowWindow(view, static_cast<quint32>(this->mBelowWindow));
 
 	// A fresh view (shown again after releaseHiddenGraphics) registers taking
 	// input. The poller would correct that for a tracked panel; an untracked
@@ -869,6 +880,7 @@ CocoaPanelInterface::CocoaPanelInterface(QObject* parent)
 	QObject::connect(this->panel, &CocoaPanelWindow::aboveWindowsChanged, this, &CocoaPanelInterface::aboveWindowsChanged);
 	QObject::connect(this->panel, &CocoaPanelWindow::focusableChanged, this, &CocoaPanelInterface::focusableChanged);
 	QObject::connect(this->panel, &CocoaPanelWindow::animateChanged, this, &CocoaPanelInterface::animateChanged);
+	QObject::connect(this->panel, &CocoaPanelWindow::belowWindowChanged, this, &CocoaPanelInterface::belowWindowChanged);
 	// clang-format on
 }
 
@@ -902,6 +914,7 @@ proxyPair(ExclusionMode::Enum, exclusionMode, setExclusionMode);
 proxyPair(bool, focusable, setFocusable);
 proxyPair(bool, aboveWindows, setAboveWindows);
 proxyPair(bool, animate, setAnimate);
+proxyPair(qint64, belowWindow, setBelowWindow);
 
 #undef proxyPair
 // NOLINTEND

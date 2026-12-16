@@ -104,6 +104,10 @@ class CocoaPanelWindow: public ProxyWindowBase {
 	/// needs `visible: false` to take effect at once rather than after the
 	/// 270 ms close. Defaults to true.
 	Q_PROPERTY(bool animate READ animate WRITE setAnimate NOTIFY animateChanged);
+	/// A CGWindowID (any application's) to keep the panel directly below, at
+	/// that window's level, or 0 for the panel's own layer. For a focus border
+	/// that sits under the focused window and under whatever is above it.
+	Q_PROPERTY(qint64 belowWindow READ belowWindow WRITE setBelowWindow NOTIFY belowWindowChanged);
 	// clang-format on
 	QML_ELEMENT;
 
@@ -148,6 +152,9 @@ public:
 	[[nodiscard]] bool animate() const { return this->mAnimate; }
 	void setAnimate(bool animate);
 
+	[[nodiscard]] qint64 belowWindow() const { return this->mBelowWindow; }
+	void setBelowWindow(qint64 window);
+
 	/// Pin the window to a specific native level, overriding the coarse
 	/// aboveWindows boolean. Set by the WlrLayershell attached object so
 	/// layer-shell configs land on the layer they asked for.
@@ -166,6 +173,7 @@ signals:
 	QSDOC_HIDE void aboveWindowsChanged();
 	QSDOC_HIDE void focusableChanged();
 	void animateChanged();
+	void belowWindowChanged();
 
 protected:
 	void onPolished() override;
@@ -227,6 +235,7 @@ private:
 	QTimer mAnimationTimer;
 	bool mClosing = false;
 	bool mAnimate = true;
+	qint64 mBelowWindow = 0;
 
 	// Hiding a panel does not free what it holds on the GPU: measured on a
 	// 600pt full-height panel, Qt's own release (non-persistent scene graph and
@@ -275,6 +284,8 @@ class CocoaPanelInterface: public PanelWindowInterface {
 	Q_OBJECT;
 	/// See CocoaPanelWindow::animate.
 	Q_PROPERTY(bool animate READ animate WRITE setAnimate NOTIFY animateChanged);
+	/// See CocoaPanelWindow::belowWindow.
+	Q_PROPERTY(qint64 belowWindow READ belowWindow WRITE setBelowWindow NOTIFY belowWindowChanged);
 
 public:
 	explicit CocoaPanelInterface(QObject* parent = nullptr);
@@ -306,11 +317,15 @@ public:
 	[[nodiscard]] bool animate() const;
 	void setAnimate(bool animate);
 
+	[[nodiscard]] qint64 belowWindow() const;
+	void setBelowWindow(qint64 window);
+
 	/// The WlrLayershell attached object for this panel, created on first use.
 	[[nodiscard]] CocoaLayershell* layershell();
 
 signals:
 	void animateChanged();
+	void belowWindowChanged();
 
 private:
 	CocoaPanelWindow* panel;
